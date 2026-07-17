@@ -10,3 +10,4 @@ yarn-error.log*
 
 .claude
 .playwright-mcp
+playwright.config.js

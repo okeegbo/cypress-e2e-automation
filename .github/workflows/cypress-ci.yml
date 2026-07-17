@@ -1,0 +1,72 @@
+name: Cypress Regression Tests
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+    - cron: "0 9 * * 5"
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - "**"
+
+jobs:
+  cypress:
+    name: Run Cypress Regression Suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run Cypress tests
+        id: cypress_run
+        run: |
+          set -e
+          npm run cypress:run 2>&1 | tee cypress-run.log
+
+      - name: Generate test report summary
+        if: always()
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const log = fs.existsSync('cypress-run.log') ? fs.readFileSync('cypress-run.log', 'utf8') : '';
+          const summaryMatch = log.match(/(\d+) passing[\s\S]*?(\d+) failing[\s\S]*?(\d+) pending/);
+          const summary = summaryMatch
+            ? `Passed: ${summaryMatch[1]}\nFailed: ${summaryMatch[2]}\nPending: ${summaryMatch[3]}`
+            : 'Test run completed. See attached log for details.';
+          fs.writeFileSync('test-report.txt', `Cypress Regression Test Report\n\nRepository: ${process.env.GITHUB_REPOSITORY}\nBranch: ${process.env.GITHUB_REF}\nCommit: ${process.env.GITHUB_SHA}\nActor: ${process.env.GITHUB_ACTOR}\nRun URL: ${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}\n\nSummary:\n${summary}\n\nLog file: cypress-run.log\n`);
+          NODE
+
+      - name: Send report email to HR
+        if: always()
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_HOST }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: "Cypress Regression Report — ${{ github.repository }} — ${{ github.ref_name }}"
+          to: hr@kechsoft.com
+          from: ${{ secrets.EMAIL_FROM }}
+          body: |
+            Hello,
+
+            The Cypress regression workflow has completed for repository ${{ github.repository }}.
+
+            Branch: ${{ github.ref_name }}
+            Commit: ${{ github.sha }}
+            Status: ${{ job.status }}
+            Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Please see the attached report for the brief summary.
+          attach: test-report.txt

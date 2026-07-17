@@ -7,3 +7,6 @@ yarn-debug.log*
 yarn-error.log*
 *.log
 .env
+
+.claude
+.playwright-mcp
